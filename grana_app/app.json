@@ -1,0 +1,60 @@
+{
+ "id": "taxi-rio",
+ "name": "TAXI.RIO",
+ "category": "Transporte",
+ "about": "Peça no chat, por exemplo “táxi para o Galeão”. Você vê a tarifa normal e os descontos, escolhe um, e o táxi só é chamado quando você toca em Chamar o táxi. Depois o Grana Smart avisa taxista, placa, telefone, chegada e valor final.",
+ "access": [
+  {
+   "type": "messages",
+   "text": "A sua conta do TAXI.RIO. Você entra nesta tela com e-mail, celular e o código que chega no seu WhatsApp. A sessão fica cifrada na máquina do seu Grana Smart e sai quando você desconecta ou remove o app."
+  },
+  {
+   "type": "messages",
+   "text": "A conversa em que você pediu o táxi e o seu WhatsApp, para os avisos."
+  },
+  {
+   "type": "messages",
+   "text": "Os endereços que você digita vão para dois buscadores públicos, ArcGIS e OpenStreetMap, para achar o ponto no mapa."
+  }
+ ],
+ "limits": "Não chama nem cancela táxi sem o seu toque, não baixa o desconto sozinho e não paga a corrida: você paga direto ao taxista, com Pix, dinheiro ou maquininha. O caminho não é oficial do TAXI.RIO e pode parar de funcionar.",
+ "questions": [
+  {
+   "key": "ride_cap",
+   "type": "number",
+   "label": "Teto por corrida, em reais",
+   "help": "Vale sobre a estimativa. O taxímetro pode passar dela.",
+   "min": 5,
+   "max": 1000,
+   "optional": true
+  },
+  {
+   "key": "daily_cap",
+   "type": "number",
+   "label": "Teto por 24 horas, em reais",
+   "help": "Soma das estimativas dos táxis pedidos pelo app. Sem os dois tetos, o app só mostra preços.",
+   "min": 5,
+   "max": 5000,
+   "optional": true
+  }
+ ],
+ "pages": [
+  {
+   "file": "taxi-rio.html",
+   "title": "TAXI.RIO",
+   "name": "TAXI.RIO",
+   "summary": "Conta, corrida atual, tetos e últimas corridas."
+  }
+ ],
+ "start": {
+  "label": "Pedir um táxi",
+  "prompt": "Quero pedir um táxi pelo TAXI.RIO"
+ },
+ "services": [
+  "summary"
+ ],
+ "account": {
+  "title": "Conta do TAXI.RIO",
+  "button": "Conectar o TAXI.RIO"
+ }
+}

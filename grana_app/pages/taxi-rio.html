@@ -1,0 +1,51 @@
+<style>
+.tx-gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:16px 0}
+.tx-c{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rCartao);padding:14px 16px}
+.tx-c h2{font-size:1rem;margin:0 0 10px;font-weight:650}
+.tx-big{font-family:var(--font-display);font-size:1.5rem;font-weight:650;margin:0 0 8px}
+.tx-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:.93rem}
+.tx-kv dt{color:var(--dim)}.tx-kv dd{margin:0;font-weight:550;overflow-wrap:anywhere}
+.tx-c ul.tx-l{list-style:none;margin:0;padding:0}.tx-c ul.tx-l li{margin:0}.tx-c dl+.tx-n{margin-top:10px}
+.tx-l li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.tx-l li:first-child{border-top:0;padding-top:0}
+.tx-l span{overflow-wrap:anywhere}.tx-l b{white-space:nowrap;font-weight:650}
+.tx-n{color:var(--dim);font-size:.88rem;margin:0}.tx-l .tx-n{grid-column:1/-1}
+</style>
+<h1>TAXI.RIO</h1>
+<p class="tx-n" id="quem">Lendo a sua conta…</p>
+<div class="tx-gr">
+  <div class="tx-c"><h2>Corrida agora</h2><div id="atual"><p class="tx-n">Lendo…</p></div></div>
+  <div class="tx-c"><h2>Tetos</h2><div id="tetos"><p class="tx-n">Lendo…</p></div></div>
+</div>
+<div class="tx-c"><h2>Últimas corridas</h2><div id="lista"><p class="tx-n">Lendo…</p></div></div>
+<p class="tx-n" style="margin-top:16px">Para pedir, fale no chat: <b>“táxi para o Galeão”</b>. O táxi só é chamado quando você toca em <b>Chamar o táxi</b> no cartão da conversa.</p>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>GB.esc(String(s==null?'':s)), nota=t=>'<p class="tx-n">'+esc(t)+'</p>';
+const kv=L=>'<dl class="tx-kv">'+L.filter(x=>x[1]).map(x=>'<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>').join('')+'</dl>';
+function draw(d){
+  $('#quem').textContent=d.connected?'Conta conectada'+(d.name?' como '+d.name:'')+'.':'Nenhuma conta conectada. Entre em Apps → TAXI.RIO.';
+  const c=d.ride||{}, t=c.ride;
+  $('#atual').innerHTML=c.error?nota(c.error.message):!c.active?nota('Nenhuma corrida em andamento.')
+    :'<p class="tx-big">'+esc(t.status)+'</p>'+kv([['Previsão',t.eta],['Taxista',t.driver],['Carro',t.vehicle],['Placa',t.plate],['Telefone',t.phone],['Valor',t.price]])+(c.notice?nota(c.notice):'');
+  $('#tetos').innerHTML=d.per_ride?kv([['Por corrida',d.per_ride],['Por 24 horas',d.per_day],['Já pedido em 24 horas',d.used_24h]])
+    +'<p class="tx-n">Valem sobre a estimativa. O taxímetro pode passar dela.</p>':nota('Sem os dois tetos, o app só mostra preços. Defina em Apps → TAXI.RIO.');
+  const L=d.rides;
+  $('#lista').innerHTML=!Array.isArray(L)?nota((L&&L.error||{}).message||'Não consegui ler as corridas agora.'):!L.length?nota('Nenhuma corrida para mostrar.')
+    :'<ul class="tx-l">'+L.slice(0,20).map(x=>'<li><span>'+esc(x.to||'Corrida')+'</span><b>'+esc(x.price||'Sem valor')+'</b><p class="tx-n">'+esc([x.when,x.status,x.from&&'de '+x.from].filter(Boolean).join(' · '))+'</p></li>').join('')+'</ul>';
+}
+let tm=null, last='';
+// While a ride is on, read again every 15 s, only with the page on screen: hidden, it must not keep the machine awake.
+const again=ms=>{clearTimeout(tm); tm=setTimeout(()=>{if(GB.visivel()) read()},ms)};
+const load=()=>GB.dados('servico',{nome:'summary'}).then(r=>{clearTimeout(tm); if(((r||{}).ride||{}).active) again(15000); return r||{}},e=>{again(20000); throw e});
+const show=d=>{last=JSON.stringify(d); draw(d)};
+function fail(){
+  last='';
+  $('#quem').textContent='Não consegui falar com o app agora.';
+  ['#atual','#tetos','#lista'].forEach(s=>{$(s).innerHTML=nota('Tento de novo em instantes.')});
+}
+const read=()=>load().then(show,fail);
+// Back on screen: keep what was there, read behind and draw only what changed. An old ride is worse than none, so a failure clears it.
+GB.aoMostrar(async()=>{const d=await load(); return JSON.stringify(d)===last?null:()=>show(d)},{falhou:fail});
+read();
+</script>
