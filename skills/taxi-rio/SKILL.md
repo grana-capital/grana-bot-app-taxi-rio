@@ -14,6 +14,7 @@ chame a API do TAXI.RIO pelo terminal.
 2. Falta a origem? Pergunte. Nunca suponha onde a pessoa está.
 3. `taxi_quote`. Mostre origem, destino, forma de pagamento e todas as opções: estimativa e táxis perto. Diga que o valor
    final é o do taxímetro e que desconto maior tem menos taxistas. **Quem escolhe o desconto é a pessoa.** Não escolha por ela.
+   Se `dropoff_street_on_taxi_rio_map` não for o lugar que ela pediu, ou vier `warning`, diga onde o ponto cai e confirme antes.
 4. Com a escolha, `taxi_request`. Diga numa linha que falta tocar em *Chamar o táxi* no cartão. Se ela estiver no WhatsApp,
    diga que o cartão está na conversa do app Grana Smart.
 

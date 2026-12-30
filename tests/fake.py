@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN, CODE = "fake-token-abcdefghijklmnopqrstuvwxyz", "123456"
@@ -46,6 +47,8 @@ class Fake:
             self.timeout_s, self.cancel_works, self.down, self.expired = "1", True, False, False
             self.prices = {0: 35, 10: 32, 20: 28, 30: 25, 40: 21}
             self.street, self.points, self.city_http = "Rua do Teste", [], 200
+            self.streets = {"-22.9,-43.17": "Avenida Central"}      # other points of the map, by "lat,lng"
+            self.no_ride = 99                # the state once a search is cancelled
             self.default_payment, self.driver, self.final = 10, dict(DRIVER), "Finalizada"
             self.eta, self.position, self.race_id, self.body, self.login_http, self.beats = 600, None, "r1", None, 200, 0
             self.history = [{"raceId": "old", "createdAt": "20/12", "status": "Finalizada", "priceToPay": "R$ 22,38",
@@ -86,7 +89,9 @@ class Fake:
         if path == "/aboutme/getMyOriginCity":
             return out(self.city_http, {"cityId": "c1", "name": "Rio de Janeiro"} if self.city_http == 200 else {"message": "fora"})
         if path == "/maps/geocode/reverse":
-            return out(200, {"formattedAddress": self.street, "number": "10"})
+            q = urllib.parse.parse_qs(h.path.partition("?")[2])
+            street = self.streets.get(f"{q['lat'][0]},{q['lng'][0]}", self.street)
+            return out(200, {"formattedAddress": street, "number": "10"} if street else {})
         if path == "/pickupPoints/byPosition":
             return out(200, {"pickupPoints": self.points}) if self.points else out(404, {})
         if path == "/races/getRouteDetails":
@@ -113,7 +118,7 @@ class Fake:
             with self.lock:
                 self.cancels += 1
                 if self.cancel_works:
-                    self.status = 99
+                    self.status = self.no_ride
             return out(200 if self.cancel_works else 500, {"message": "ok"})
         out(404 if get else 400, {"message": "nf"})
 

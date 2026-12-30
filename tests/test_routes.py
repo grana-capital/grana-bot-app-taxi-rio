@@ -159,7 +159,7 @@ q = tool("taxi_quote", pickup="Rua do Teste 10", dropoff="Galeão")
 ok("cota", len(q.get("options") or []) == 5, str(q)[:300])
 r = tool("taxi_request", quote_id=q["quote_id"], discount="20")
 c = (cartoes() or [{}])[0]
-ok("cartão na conversa, sem id para o bot", r.get("preview") and c["id"] not in json.dumps(r) and [x[0] for x in c["linhas"]] == ["De", "Para", "Desconto", "Pagamento"], str(c)[:400])
+ok("cartão na conversa, sem id para o bot", r.get("preview") and c["id"] not in json.dumps(r) and [x[0] for x in c["linhas"]] == ["De", "Para", "Desembarque", "Desconto", "Pagamento"], str(c)[:400])
 ok("a nota não foi cortada", c["nota"].endswith("mesmo assim."), c["nota"])
 toque = {"id": c["id"], "acao": "yes", "cid": "conv1"}
 LOGADO["v"] = None

@@ -33,6 +33,8 @@ DAY = 86_400
 FOLLOW_MAX = 5 * 3600
 HEARTBEAT = 20
 NEAR_M = 250
+BLIND = 120                 # seconds without reading the state: enough for a ride to have come and gone unseen
+OTHER_STREET = "No mapa do TAXI.RIO, o destino cai em outra rua. Confira o desembarque."
 STATUS = {FINDING: "Procurando taxista", WAITING: "Táxi a caminho", IN_RACE: "Em corrida", 113: "Finalizada", 114: "Finalizada"}
 
 
@@ -83,6 +85,7 @@ class Taxi:
         f = lambda n: Store(self.base / n)  # noqa: E731
         self.quotes, self.cards, self.done = f("quotes.json"), f("cards.json"), f("done.json")
         self.ledger, self.ride_file, self.places, self.shapes = f("orders.json"), f("ride.json"), f("places.json"), f("shapes.json")
+        self.after = f("after.json")
         self._tap, self._hist = threading.Lock(), (0.0, None)
 
     # -- state ----------------------------------------------------------------------------------------
@@ -116,6 +119,21 @@ class Taxi:
             self.shapes.update(fn)
         except (OSError, ValueError, TypeError) as e:
             self.log(event="taxi_shape_error", reason=type(e).__name__)
+
+    def _after(self, st: int, start: bool = False) -> None:
+        """What state the account shows once a ride ends, and when it changes. Nobody had seen it; no personal data."""
+        try:
+            L = self.after.read().get("states") or []
+            if start or L and L[-1][1] != st and len(L) < 12:
+                self.after.put("states", [*([] if start else L), [int(time.time()), st]])
+        except (OSError, ValueError, TypeError) as e:
+            self.log(event="taxi_after_error", reason=type(e).__name__)
+
+    def leave_warning(self) -> str:
+        """What the person must know before disconnecting or removing the app. From disk: it works with TAXI.RIO down."""
+        now = {"ordering": "Um táxi está sendo pedido agora.", "finding": "O TAXI.RIO está procurando um táxi para você.",
+               "waiting": "Há um táxi a caminho.", "in_race": "Você está em corrida."}.get(self.ride_file.read().get("phase"))
+        return f"{now} Se você desconectar ou remover, o Grana Smart para de acompanhar e de avisar. Isso não cancela o táxi: siga ou cancele pelo app do TAXI.RIO." if now else ""
 
     def disconnect(self) -> dict:
         """Deletes the session. The order log stays: otherwise reconnecting would reset the 24 h cap."""
@@ -180,6 +198,25 @@ class Taxi:
             raise TaxiError("pickup_unknown", "O TAXI.RIO não reconheceu o ponto de embarque. Peça outra referência ou a localização.")
         raise TaxiError("pickup_elsewhere", f"O ponto de “{p['name']}” cai em {first} no mapa do TAXI.RIO. Pergunte onde a pessoa vai embarcar.",
                         seen=first, point=f"{p['lat']:.6f},{p['lng']:.6f}")
+
+    def _check_dropoff(self, p: dict) -> dict:
+        """The street TAXI.RIO sees at the destination goes to the card: the name may be the bot's words, the point is what counts."""
+        first, state = "", "ok"
+        for c in [p, *p.pop("others", [])]:
+            try:
+                seen = self._seen(c)
+            except SessionExpired:
+                raise
+            except TaxiError:
+                state = "unread"
+                break
+            first = first or seen
+            if seen and c["street"] and geo.same_street(c["street"], seen):
+                return {**c, "seen": seen}
+        if not first:
+            return {**p, "name": p["name"] or "Ponto no mapa",
+                    "seen": "Não consegui conferir a rua no mapa do TAXI.RIO" if state == "unread" else "O mapa do TAXI.RIO não reconheceu este ponto"}
+        return {**p, "name": p["name"] or first, "seen": first, "other_street": bool(p["street"])}
 
     def _pickup_points(self, p: dict, chosen: str) -> dict:
         """Airports have official pickup points: the person says which."""
@@ -254,9 +291,7 @@ class Taxi:
             raise TaxiError("not_served", "O TAXI.RIO não atende nesse ponto de partida.")
         with_point = self._pickup_points(o, pickup_point)
         o = {**self._check_pickup(with_point)}
-        if not d["name"]:
-            d["name"] = self._seen(d) or "Ponto no mapa"
-        d.pop("others", None)
+        d = self._check_dropoff(d)
         if geo.meters(o, d) < 100:
             raise TaxiError("same_place", "A origem e o destino são o mesmo lugar.")
         q = {"created": time.time(), "pickup": o, "dropoff": d, "city": {"id": city["cityId"], "name": city.get("name") or ""},
@@ -281,7 +316,8 @@ class Taxi:
             x[qid] = q
         self.quotes.update(fn)
         return {"quote_id": qid, "pickup": o["name"], "pickup_street_on_taxi_rio_map": o["seen"], "dropoff": d["name"],
-                "payment": PAYMENTS[q["payment"]], **({"warning": o["warning"]} if o.get("warning") else {}),
+                "dropoff_street_on_taxi_rio_map": d["seen"], "payment": PAYMENTS[q["payment"]],
+                **({"warning": w} if (w := " ".join(x for x in (o.get("warning"), OTHER_STREET if d.get("other_street") else "") if x)) else {}),
                 **({"route": f"{q['route']['km']:.1f} km, {round(q['route']['s'] / 60)} min".replace(".", ",", 1)} if q.get("route") else {}),
                 "options": [{"discount": k, "name": discount_name(k), "estimate": "cerca de " + brl(v["cents"]),
                              "taxis_accepting": v["drivers"], "cars_near": v["cars"]} for k, v in fares.items()],
@@ -311,6 +347,11 @@ class Taxi:
                     ["Pagamento", PAYMENTS[q["payment"]]]]
             if q["pickup"].get("seen") and not q["pickup"].get("street") and q["pickup"]["seen"] != q["pickup"]["name"]:
                 rows.insert(1, ["Embarque", q["pickup"]["seen"]])
+            to = q["dropoff"]
+            if to.get("seen") and (to.get("other_street") or not to.get("street")) and to["seen"] != to["name"]:
+                rows.insert([r[0] for r in rows].index("Para") + 1, ["Desembarque", to["seen"]])
+            if to.get("other_street") and not result:
+                notice = " ".join(x for x in (notice, OTHER_STREET) if x)
             note = ("O valor final é o do taxímetro e pode passar da estimativa e dos seus tetos, que valem só sobre ela. "
                     "Você paga direto ao taxista. Se a estimativa subir até R$ 1 no toque, o táxi é chamado mesmo assim.")
             title, high, buttons = "Táxi, " + discount_name(c["discount"]).lower(), "cerca de " + brl(c["cents"]), (
@@ -555,6 +596,7 @@ class Taxi:
         if job.get("phase") == "ordering":
             return {"active": True, "ride": {"status": "Enviando o pedido"}}
         r = self.api.race()
+        self._after(r["statusId"])
         if not active(r["statusId"]):
             return {"active": False}
         if not job.get("phase"):
@@ -698,18 +740,25 @@ class Taxi:
             self._set(owner, bad=0)
         if st in (WAITING, IN_RACE, *FINISHED):
             self.learn(f"race {st}", r)
-        if m["phase"] == "finding" and st not in (WAITING, IN_RACE, *FINISHED):
-            return self._finding(owner, m, st, now)
-        if m["phase"] == "finding" and st in FINISHED and now - m["sent"] < 60:
-            return self.FIND_EVERY           # the previous ride, waiting for its stars
+        if m["phase"] == "finding" and st not in (WAITING, IN_RACE):
+            return self._finding(owner, m, st, now)      # "finished" here is the previous ride: this one was never seen accepted
         return self._riding(owner, m, r, feed)
 
     def _finding(self, owner: str, m: dict, st: int, now: float) -> float:
-        since, none = now - m["sent"], m.get("none", 0) + 1 if st == NONE else 0
-        self._set(owner, none=none, **({"seen": True} if st == FINDING else {}))
+        over = not active(st)
+        since, none = now - m["sent"], m.get("none", 0) + 1 if over else 0
+        blind = over and (m.get("blind") or now - m.get("checked", m["sent"]) > BLIND)
+        self._set(owner, none=none, checked=now, blind=blind, **({"seen": True} if st == FINDING else {}))
         doubt = "" if m.get("seen") or st == FINDING else m.get("doubt") or ""
         deadline = m["wait"] + self.GRACE
-        if st == NONE:
+        if over:
+            if blind and not m.get("cancelled"):
+                if none < 3:
+                    return self.FIND_EVERY
+                self._redraw(m, "error", "Não sei como este pedido terminou. Confira no app do TAXI.RIO.")
+                self._close(owner, "Fiquei alguns minutos sem conseguir acompanhar o pedido, e agora não há táxi ativo na sua conta. "
+                            "Não sei se um taxista chegou a aceitar: confira no app do TAXI.RIO.")      # unknown: stays in the 24 h cap
+                return 0
             if m.get("cancelled"):
                 self._redraw(m, "", "Você cancelou a busca.")
                 self._close(owner, release=True)
@@ -724,7 +773,10 @@ class Taxi:
                 self._redraw(m, "error", text)
                 self._close(owner, text, release=True)
                 return 0
-            if not doubt and none >= 3 and (m.get("seen") or since > self.FIND_MIN):
+            if not doubt and none >= 3 and (m.get("seen") or st == NONE and since > self.FIND_MIN):
+                return self._nobody(owner, m)
+            if not doubt and none >= 3 and since > deadline:      # still the old "finished": the search never showed, so end it too
+                self._stop()
                 return self._nobody(owner, m)
             return self.FIND_EVERY
         if since > deadline and not m.get("cancelled"):
@@ -778,6 +830,7 @@ class Taxi:
             if st == NONE and none < 2:         # one empty reading does not prove it ended
                 self._set(owner, none=none)
                 return self.FIND_EVERY
+            self._after(st, start=True)
             return self._ended(owner, {**m, **up}, v)
         up["none"] = 0
         who = f"{v['driver']}|{v['plate']}"

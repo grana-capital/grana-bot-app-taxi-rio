@@ -173,6 +173,25 @@ for caps, why in ((None, "no_caps"), ((100, 50), "no_caps"), ((20, 200), "over_c
     x = make(caps=caps)
     ok(f"tetos {caps}: {why}", err(lambda: x.request(x.quote("origem", "destino")["quote_id"], 20)) == why)
 
+print("3b) destino: o cartão mostra a rua do mapa do TAXI.RIO")
+t = make()
+row = lambda k: next((v for n, v in cards()[-1]["rows"] if n == k), None)  # noqa: E731
+F.streets["-22.8,-43.5"] = "Estrada de Longe"
+r = t.quote("origem", "-22.8000,-43.5000|BarraShopping")
+t.request(r["quote_id"], 20)
+ok("nome escrito pelo bot: mostra onde o ponto cai", row("Para") == "BarraShopping" and row("Desembarque") == "Estrada de Longe, 10", cards()[-1]["rows"])
+ok("o bot também recebe a rua", r.get("dropoff_street_on_taxi_rio_map") == "Estrada de Longe, 10", r)
+t = make()
+F.streets["-22.8,-43.5"] = "Estrada de Longe"
+r = t.quote("origem", "-22.8000,-43.5000|Rua Certa, 5")
+t.request(r["quote_id"], 20)
+ok("rua escrita pelo bot, ponto em outra: mostra e avisa", row("Desembarque") == "Estrada de Longe, 10" and "outra rua" in cards()[-1]["notice"] and r.get("warning"), cards()[-1])
+F.streets["-22.8,-43.5"] = ""
+t.request(t.quote("origem", "-22.8000,-43.5000|BarraShopping")["quote_id"], 20)
+ok("mapa não reconhece o ponto: diz isso", "não reconheceu" in (row("Desembarque") or ""), cards()[-1]["rows"])
+t.request(t.quote("origem", "destino")["quote_id"], 20)
+ok("rua confere: sem linha a mais", row("Desembarque") is None and not cards()[-1]["notice"])
+
 print("4) pedido aceito, do toque ao valor final")
 t = make(timeout_s="5")
 pid = card(t)
@@ -239,6 +258,62 @@ ok("e bloqueia outro pedido", err(lambda: t.request(t.quote("origem", "destino")
 F.status = 111
 ok("se alguém aceitar depois, avisa", wait(lambda: any("aceitou:" in s for s in texts())))
 t.disconnect()
+
+print("6b) conta que continua em 114 depois da corrida anterior")
+
+
+def older(t, s=70):
+    """As if the order had been sent `s` seconds earlier."""
+    wait(lambda: t.ride_file.read().get("sent"))
+    t.ride_file.update(lambda d: d.update(sent=d["sent"] - s, wait=d["wait"] + s) if d.get("sent") else None)
+
+
+for name, scene in (("volta a 114 depois da busca", {}), ("nunca sai de 114", {"create_makes_ride": False})):
+    t = make(status=114, no_ride=114, timeout_s="5", **scene)
+    t.tap(card(t, 20), "yes")
+    older(t)
+    time.sleep(.2)
+    F.status = 114
+    ok(f"{name}: ninguém aceitou, e não 'terminou'", wait(lambda: any("Nenhum taxista aceitou" in s for s in texts())) and not any("terminou" in s for s in texts()), texts())
+    ok(f"{name}: não conta no teto", idle(t) and t.spent() == 0, t.spent())
+t = make(status=114, no_ride=114, timeout_s="1")
+t.tap(card(t, 20), "yes")
+ok("busca encerrada por nós com a conta em 114", wait(lambda: any("Nenhum taxista aceitou" in s for s in texts())) and F.cancels == 1 and t.spent() == 0, texts())
+t = make(status=114, timeout_s="5")
+t.tap(card(t), "yes")
+wait(lambda: F.creates == 1)
+time.sleep(.2)
+F.status = 111
+wait(lambda: any("aceitou:" in s for s in texts()))
+F.status = 110
+wait(lambda: any("desistiu" in s for s in texts()))
+older(t)
+F.status = 114
+ok("taxista desistiu e ninguém mais aceitou: não é fim de corrida", wait(lambda: any("Nenhum taxista aceitou" in s for s in texts())) and not any("terminou" in s for s in texts()), texts())
+for end in (99, 114):
+    t = make(status=114, timeout_s="60")
+    t.tap(card(t), "yes")
+    wait(lambda: t.ride_file.read().get("seen"))
+    F.down = True
+    time.sleep(.2)
+    t.ride_file.update(lambda d: d.update(checked=time.time() - 900))      # 15 min without reading: a ride may have happened
+    F.down, F.status = False, end
+    ok(f"sem acompanhar por 15 min e a conta em {end}: não inventa o desfecho", wait(lambda: any("Não sei se um taxista" in s for s in texts())) and idle(t)
+       and not any("Nenhum taxista" in s or "terminou" in s for s in texts()) and t.spent() == 2800, texts())
+t = make(status=114, timeout_s="5")
+t.tap(card(t), "yes")
+wait(lambda: F.creates == 1)
+time.sleep(.2)
+for st, word in ((111, "aceitou:"), (112, "começou"), (114, "R$ 27,50")):
+    F.status = st
+    ok(f"corrida de verdade ainda segue até o fim ({st})", wait(lambda: any(word in s for s in texts())), texts())
+idle(t)
+ok("e conta no teto", t.spent() == 2800)
+t.ride()
+F.status = 99
+t.ride()
+t.ride()
+ok("guarda em que estado a conta fica depois do fim", [x[1] for x in t.after.read()["states"]] == [114, 99] if hasattr(t, "after") else False)
 
 print("7) pedido sem resposta: nunca repete")
 t = make(create_answers=False, timeout_s="5")
@@ -394,6 +469,22 @@ t.tap(card(t), "yes")
 wait(lambda: t.ride_file.read().get("phase") == "finding")
 t.disconnect()
 ok("desconectar apaga a sessão e mantém o teto", not (t.base / "account").exists() and t.spent() == 2800)
+P.TAXI = t = make(timeout_s="5")
+warn = lambda: P.SERVICES["account"]({}).get("leave_warning") or ""  # noqa: E731
+ok("sem táxi, sair não tem aviso", not warn())
+t.tap(card(t), "yes")
+wait(lambda: t.ride_file.read().get("phase") == "finding")
+ok("buscando: sair avisa", "procurando" in warn() and "não cancela" in warn(), warn())
+F.status = 111
+wait(lambda: any("aceitou:" in s for s in texts()))
+F.down = True
+ok("táxi a caminho: sair avisa, mesmo com o TAXI.RIO fora", "a caminho" in warn() and "para de acompanhar" in warn() and "não cancela" in warn(), warn())
+F.down, F.status = False, 112
+wait(lambda: any("começou" in s for s in texts()))
+ok("em corrida: sair avisa", "em corrida" in warn(), warn())
+F.status = 99
+idle(t)
+ok("acabou: sem aviso de novo", not warn())
 P.TAXI = make()
 P.TAXI.api.forget()
 A = P.SERVICES
