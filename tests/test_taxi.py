@@ -297,7 +297,9 @@ for end in (99, 114):
     F.down = True
     time.sleep(.2)
     t.ride_file.update(lambda d: d.update(checked=time.time() - 900))      # 15 min without reading: a ride may have happened
-    F.down, F.status = False, end
+    time.sleep(.3)      # a look already under way read the file before the change above
+    F.status = end
+    F.down = False
     ok(f"sem acompanhar por 15 min e a conta em {end}: não inventa o desfecho", wait(lambda: any("Não sei se um taxista" in s for s in texts())) and idle(t)
        and not any("Nenhum taxista" in s or "terminou" in s for s in texts()) and t.spent() == 2800, texts())
 t = make(status=114, timeout_s="5")
@@ -470,7 +472,7 @@ wait(lambda: t.ride_file.read().get("phase") == "finding")
 t.disconnect()
 ok("desconectar apaga a sessão e mantém o teto", not (t.base / "account").exists() and t.spent() == 2800)
 P.TAXI = t = make(timeout_s="5")
-warn = lambda: P.SERVICES["account"]({}).get("leave_warning") or ""  # noqa: E731
+warn = lambda: P.SERVICES["leave_warning"]({})["text"]  # noqa: E731
 ok("sem táxi, sair não tem aviso", not warn())
 t.tap(card(t), "yes")
 wait(lambda: t.ride_file.read().get("phase") == "finding")

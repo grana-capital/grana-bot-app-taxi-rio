@@ -26,10 +26,6 @@ def _safe(fn):
 
 # -- account: Grana Bot draws the fields and sends them straight here; the chat never sees them ------------
 def _account(p: dict) -> dict:
-    return {**_account_view(), **({"leave_warning": w} if (w := TAXI.leave_warning()) else {})}
-
-
-def _account_view() -> dict:
     s = TAXI.state()
     if s["connected"]:
         return {"connected": True, "text": f"Conectada{' como ' + s['name'] if s['name'] else ''}. " + (
@@ -76,6 +72,7 @@ def _summary(p: dict) -> dict:
 SERVICES = {
     "summary": _summary,
     "card": lambda p: {"card": TAXI.tap(str(p.get("id") or ""), str(p.get("action") or ""))},
+    "leave_warning": lambda p: {"text": TAXI.leave_warning()},
     "account": _account,
     "account_connect": _connect,
     "account_disconnect": lambda p: TAXI.disconnect(),

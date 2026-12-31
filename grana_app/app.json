@@ -47,5 +47,6 @@
  "account": {
   "title": "Conta do TAXI.RIO",
   "button": "Conectar o TAXI.RIO"
- }
+ },
+ "leave_warning": true
 }
