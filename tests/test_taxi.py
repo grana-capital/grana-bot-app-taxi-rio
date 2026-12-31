@@ -65,10 +65,10 @@ SAID, LOG, WAKES = [], [], []
 LONG = []
 
 
-def say(text, *, card=None, cid="", whatsapp=False):
+def say(text, *, card=None, cid="", notify=False):
     if card:       # Grana Bot cuts each text of a card at 200
         LONG.extend(v for v in (*[card[k] for k in ("title", "highlight", "note", "notice", "result")], *[r[1] for r in card["rows"]]) if len(v) > 200)
-    SAID.append({"text": text, "card": card, "cid": cid, "wa": whatsapp})
+    SAID.append({"text": text, "card": card, "cid": cid, "wa": notify})
     return {"id": "conv1"}
 
 

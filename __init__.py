@@ -3,7 +3,6 @@ No tool orders or cancels a taxi: only the `card` service does, and it is called
 import json
 import logging
 import os
-import sys
 from pathlib import Path
 
 import grana_kit
@@ -120,5 +119,5 @@ def register(ctx):
     for name, desc, params, fn, emoji in _TOOLS:
         ctx.register_tool(name=name, toolset="taxi-rio", schema={"name": name, "description": desc, "parameters": params},
                           handler=lambda args, _fn=fn, **kw: json.dumps(_safe(lambda: _fn(args or {})), ensure_ascii=False), emoji=emoji)
-    if "gateway" in " ".join(sys.argv[:2]):   # other processes load plugins too, and exit soon
+    if grana_kit.in_gateway():   # other processes load plugins too, and exit soon
         TAXI.resume()      # an order or a ride was under way when the engine restarted or reloaded the plugin

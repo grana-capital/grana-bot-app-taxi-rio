@@ -80,7 +80,7 @@ class Taxi:
     FIND_EVERY, FOLLOW_EVERY, GRACE, ORDER_WAIT, FIND_MIN, SETTLE, RETRY = 5, 9, 15, 50, 20, 2, 15
 
     def __init__(self, base: Path, api: Api, *, say, wake, log=lambda **k: None, search=geo.search, feed=Feed):
-        """say(text, card=None, cid="", whatsapp=False) -> {id}. wake() keeps the machine up for a minute."""
+        """say(text, card=None, cid="", notify=False) -> {id}. wake() keeps the machine up for a minute."""
         self.base, self.api, self.say, self.wake, self.log, self.search, self.feed = Path(base), api, say, wake, log, search, feed
         f = lambda n: Store(self.base / n)  # noqa: E731
         self.quotes, self.cards, self.done = f("quotes.json"), f("cards.json"), f("done.json")
@@ -668,7 +668,7 @@ class Taxi:
             if m.get("owner") != owner or not m.get("outbox"):
                 return True
             try:
-                self.say(m["outbox"][0], cid=m.get("cid") or "", whatsapp=True)
+                self.say(m["outbox"][0], cid=m.get("cid") or "", notify=True)
             except Exception as e:
                 self.log(event="taxi_notice_error", reason=type(e).__name__)
                 return False
