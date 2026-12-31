@@ -9,7 +9,7 @@ This repository is a Hermes plugin. Grana Bot clones it to `plugins/app-taxi-rio
 ## Layout
 - `plugin.yaml`, `__init__.py`, `skills/` and the code: the plugin. `version` lives only in `plugin.yaml`.
   - `taxi_app.py`: quote, cards, order and following. `taxi_api.py`: session and calls. `geo.py`: addresses.
-    `feed.py`: optional WebSocket. `store.py`: files.
+    `feed.py`: optional WebSocket. Files, chat and heartbeat come from `grana_kit`, on the Grana Bot machine.
 - `grana_app/`: what is specific to Grana Bot. `app.json` (manifest), `icon.svg` and `pages/` (shown in the menu).
 - `tests/`
 

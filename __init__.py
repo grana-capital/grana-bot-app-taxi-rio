@@ -6,15 +6,15 @@ import os
 import sys
 from pathlib import Path
 
-from .grana_app import bridge
+import grana_kit
 from .taxi_api import API, WSS, Api, TaxiError
 from .taxi_app import Taxi
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).parent
-DATA = Path(bridge.HOME) / "app-data" / "taxi-rio"
-TAXI = Taxi(DATA, Api(DATA, os.environ.get("TAXI_RIO_API", API), os.environ.get("TAXI_RIO_WSS", WSS)), say=bridge.say,
-            wake=bridge.keep_awake, log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
+DATA = Path(grana_kit.HOME) / "app-data" / "taxi-rio"
+TAXI = Taxi(DATA, Api(DATA, os.environ.get("TAXI_RIO_API", API), os.environ.get("TAXI_RIO_WSS", WSS)), say=grana_kit.say,
+            wake=grana_kit.keep_awake, log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
 
 
 def _safe(fn):

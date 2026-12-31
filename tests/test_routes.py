@@ -87,7 +87,7 @@ def sobe(h):
 
 B, M = sobe(R.H), sobe(Maquina)
 R._conv_req = lambda u, rota, d: urllib.request.Request(f"{M}/{rota}", method="POST", data=json.dumps(d).encode())
-P.bridge.ROUTER, P.bridge.TOKEN_FILE = B, CASA + "/token"
+P.grana_kit.ROUTER, P.grana_kit.TOKEN_FILE = B, CASA + "/token"
 open(CASA + "/token", "w").write(R.maq_token("pessoa"))
 P.DATA.mkdir(parents=True, exist_ok=True)
 

@@ -16,7 +16,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from .store import Store, write_private
+from grana_kit import Store, write_private
 
 API = "https://api-passenger.app.taxi.rio"
 WSS = "wss://wss-passenger.app.taxi.rio"

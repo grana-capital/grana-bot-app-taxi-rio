@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import geo
 from .feed import Feed
-from .store import Store
+from grana_kit import Store
 from .taxi_api import FINDING, FINISHED, IN_RACE, NONE, WAITING, Api, SessionExpired, TaxiError, Unreachable, said
 
 DISCOUNTS = {0: ("59c424f09c4b6aa933bbed93", "Tarifa Normal"), 10: ("59c424f09c4b6aa933bbed94", "10%"),
