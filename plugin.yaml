@@ -1,5 +1,5 @@
 name: app-taxi-rio
-version: 0.1.4
+version: 0.2.0
 description: "Peça o táxi da Prefeitura do Rio pelo chat, com desconto, e acompanhe até o fim."
 author: Grana Capital
 kind: standalone
@@ -11,3 +11,6 @@ provides_tools:
   - taxi_ride
   - taxi_history
   - taxi_save_place
+config_schema:
+  ride_cap: {"type": "int", "label": "Teto por corrida, em reais", "description": "Vale sobre a estimativa. O taxímetro pode passar dela.", "min": 5, "max": 1000}
+  daily_cap: {"type": "int", "label": "Teto por 24 horas, em reais", "description": "Soma das estimativas dos táxis pedidos pelo app. Sem os dois tetos, o app só mostra preços.", "min": 5, "max": 5000}

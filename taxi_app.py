@@ -92,7 +92,7 @@ class Taxi:
     def caps(self) -> tuple[int, int] | None:
         """(per ride, per 24 h) in cents. Both, and the ride within the day; otherwise the app only quotes."""
         try:
-            c = json.loads((self.base / "config.json").read_text("utf-8"))
+            c = json.loads((self.base / "config.json").read_text("utf-8"))      # read at every order: a new cap is valid at once
             ride, day = int(c.get("ride_cap") or 0), int(c.get("daily_cap") or 0)
         except (OSError, ValueError, TypeError, AttributeError):
             return None
@@ -356,7 +356,7 @@ class Taxi:
                     "Você paga direto ao taxista. Se a estimativa subir até R$ 1 no toque, o táxi é chamado mesmo assim.")
             title, high, buttons = "Táxi, " + discount_name(c["discount"]).lower(), "cerca de " + brl(c["cents"]), (
                 ("yes", "Chamar o táxi"), ("no", "Não chamar"))
-        return {"app": "taxi-rio", "id": pid, "title": title, "highlight": high, "rows": rows, "note": note, "notice": notice,
+        return {"id": pid, "title": title, "highlight": high, "rows": rows, "note": note, "notice": notice,
                 "buttons": [{"action": a, "label": t, "primary": a == "yes"} for a, t in buttons],
                 "expires": int(c["created"]) + CARD_TTL, "state": state, "result": result}
 

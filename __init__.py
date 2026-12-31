@@ -1,5 +1,5 @@
-"""TAXI.RIO app: the bot's tools, and SERVICES, which Grana Bot calls for the page, the card and the account.
-No tool orders or cancels a taxi: only the `card` service does, and it is called by the person's tap."""
+"""TAXI.RIO app: the bot's tools, and RPC, which Grana Bot calls for the page, the card and the account.
+No tool orders or cancels a taxi: only `grana.card` does, and it is called by the person's tap."""
 import json
 import logging
 import os
@@ -11,8 +11,9 @@ from .taxi_app import Taxi
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).parent
-DATA = Path(grana_kit.HOME) / "app-data" / "taxi-rio"
-TAXI = Taxi(DATA, Api(DATA, os.environ.get("TAXI_RIO_API", API), os.environ.get("TAXI_RIO_WSS", WSS)), say=grana_kit.say,
+APP = grana_kit.app(__file__)
+DATA = APP.data
+TAXI = Taxi(DATA, Api(DATA, os.environ.get("TAXI_RIO_API", API), os.environ.get("TAXI_RIO_WSS", WSS)), say=APP.say,
             wake=grana_kit.keep_awake, log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
 
 
@@ -69,13 +70,13 @@ def _summary(p: dict) -> dict:
     return {**s, "ride": _safe(_ride), "rides": _safe(TAXI.history)}
 
 
-SERVICES = {
+RPC = {
     "summary": _summary,
-    "card": lambda p: {"card": TAXI.tap(str(p.get("id") or ""), str(p.get("action") or ""))},
-    "leave_warning": lambda p: {"text": TAXI.leave_warning()},
-    "account": _account,
-    "account_connect": _connect,
-    "account_disconnect": lambda p: TAXI.disconnect(),
+    "grana.card": lambda p: {"card": TAXI.tap(str(p.get("id") or ""), str(p.get("action") or ""))},
+    "grana.leave_warning": lambda p: {"text": TAXI.leave_warning()},
+    "grana.account": _account,
+    "grana.account_connect": _connect,
+    "grana.account_disconnect": lambda p: TAXI.disconnect(),
 }
 
 
@@ -111,6 +112,8 @@ _TOOLS = [
 
 
 def register(ctx):
+    for name, fn in RPC.items():
+        ctx.register_rpc(name, lambda p, _fn=fn, **kw: _fn(p))
     ctx.register_skill("taxi-rio", HERE / "skills" / "taxi-rio" / "SKILL.md",
                        "Use quando o usuário fala de táxi, TAXI.RIO, taxista ou desconto no táxi no Rio.")
     for name, desc, params, fn, emoji in _TOOLS:

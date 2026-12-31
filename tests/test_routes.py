@@ -32,6 +32,23 @@ import load  # noqa: E402
 
 P = load.plugin()
 
+
+class Ctx:
+    rpc = {}
+    t = {}
+
+    def register_tool(self, name, handler, **k):
+        self.t[name] = handler
+
+    def register_skill(self, *a):
+        pass
+
+    def register_rpc(self, name, fn):
+        self.rpc[name] = fn
+
+
+P.register(Ctx())
+
 BOM, FALHAS = 0, []
 
 
@@ -69,8 +86,8 @@ class Maquina(BaseHTTPRequestHandler):
 
     def do_POST(self):
         d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        fn = P.SERVICES.get(d["nome"]) if d["app"] == "taxi-rio" else None
-        b = json.dumps(fn(d["params"]) if fn else {}).encode()
+        fn = Ctx.rpc.get(d["nome"]) if d["app"] == "taxi-rio" else None
+        b = json.dumps(fn(d["params"], session_id=None) if fn else {}).encode()
         self.send_response(200 if fn else 404)
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
@@ -141,17 +158,6 @@ req(A + "conta_entrar", {"campos": {"code": FK.CODE}})
 ok("conectada", req(A + "conta", {})[1]["conectada"] is True)
 
 
-class Ctx:
-    t = {}
-
-    def register_tool(self, name, handler, **k):
-        self.t[name] = handler
-
-    def register_skill(self, *a):
-        pass
-
-
-P.register(Ctx())
 tool = lambda n, **a: json.loads(Ctx.t[n](a, task_id="x"))  # noqa: E731
 
 print("2) cartão e toque")

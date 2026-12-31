@@ -472,7 +472,7 @@ wait(lambda: t.ride_file.read().get("phase") == "finding")
 t.disconnect()
 ok("desconectar apaga a sessão e mantém o teto", not (t.base / "account").exists() and t.spent() == 2800)
 P.TAXI = t = make(timeout_s="5")
-warn = lambda: P.SERVICES["leave_warning"]({})["text"]  # noqa: E731
+warn = lambda: P.RPC["grana.leave_warning"]({})["text"]  # noqa: E731
 ok("sem táxi, sair não tem aviso", not warn())
 t.tap(card(t), "yes")
 wait(lambda: t.ride_file.read().get("phase") == "finding")
@@ -489,23 +489,24 @@ idle(t)
 ok("acabou: sem aviso de novo", not warn())
 P.TAXI = make()
 P.TAXI.api.forget()
-A = P.SERVICES
-f = A["account"]({})
+A = P.RPC
+f = A["grana.account"]({})
 ok("pede e-mail e celular", [x["key"] for x in f["fields"]] == ["email", "phone"])
-ok("erro volta em texto", "error" in A["account_connect"]({"fields": {"email": "x", "phone": "y"}}))
-ok("manda o código", A["account_connect"]({"fields": {"email": "a@b.co", "phone": "21999999999"}}) == {"ok": True})
-f = A["account"]({})
+ok("erro volta em texto", "error" in A["grana.account_connect"]({"fields": {"email": "x", "phone": "y"}}))
+ok("manda o código", A["grana.account_connect"]({"fields": {"email": "a@b.co", "phone": "21999999999"}}) == {"ok": True})
+f = A["grana.account"]({})
 ok("pede o código", [x["key"] for x in f["fields"]] == ["code"] and "9999" in f["text"] and f["back"])
-A["account_connect"]({"back": True})
-ok("volta para o e-mail", A["account"]({})["fields"][0]["key"] == "email")
+A["grana.account_connect"]({"back": True})
+ok("volta para o e-mail", A["grana.account"]({})["fields"][0]["key"] == "email")
 P.TAXI.api.send_code("a@b.co", "21999999999")
-r = A["account_connect"]({"fields": {"code": "123456"}})
-ok("entra, e nada devolve o token", r == {"ok": True} and A["account"]({})["connected"] and FK.TOKEN not in json.dumps([r, A["account"]({}), A["summary"]({})]))
+r = A["grana.account_connect"]({"fields": {"code": "123456"}})
+ok("entra, e nada devolve o token", r == {"ok": True} and A["grana.account"]({})["connected"] and FK.TOKEN not in json.dumps([r, A["grana.account"]({}), A["summary"]({})]))
 s = A["summary"]({})
 ok("resumo da página", s["ride"] == {"active": False} and s["rides"][0]["price"] == "R$ 22,38" and s["per_ride"] == "R$ 100", s)
 
 
 class Ctx:
+    rpc = {}
     tools = {}
 
     def register_tool(self, name, handler, **k):
@@ -513,6 +514,9 @@ class Ctx:
 
     def register_skill(self, *a):
         pass
+
+    def register_rpc(self, name, fn):
+        self.rpc[name] = fn
 
 
 P.register(Ctx())

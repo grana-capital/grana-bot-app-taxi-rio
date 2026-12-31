@@ -9,26 +9,6 @@
   "Os endereços que você digita vão para dois buscadores públicos, ArcGIS e OpenStreetMap, para achar o ponto no mapa."
  ],
  "limits": "Não chama nem cancela táxi sem o seu toque, não baixa o desconto sozinho e não paga a corrida: você paga direto ao taxista, com Pix, dinheiro ou maquininha. O caminho não é oficial do TAXI.RIO e pode parar de funcionar.",
- "questions": [
-  {
-   "key": "ride_cap",
-   "type": "number",
-   "label": "Teto por corrida, em reais",
-   "help": "Vale sobre a estimativa. O taxímetro pode passar dela.",
-   "min": 5,
-   "max": 1000,
-   "optional": true
-  },
-  {
-   "key": "daily_cap",
-   "type": "number",
-   "label": "Teto por 24 horas, em reais",
-   "help": "Soma das estimativas dos táxis pedidos pelo app. Sem os dois tetos, o app só mostra preços.",
-   "min": 5,
-   "max": 5000,
-   "optional": true
-  }
- ],
  "pages": [
   {
    "file": "taxi-rio.html",
