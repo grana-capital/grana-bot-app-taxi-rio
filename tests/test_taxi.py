@@ -505,24 +505,12 @@ s = A["summary"]({})
 ok("resumo da página", s["ride"] == {"active": False} and s["rides"][0]["price"] == "R$ 22,38" and s["per_ride"] == "R$ 100", s)
 
 
-class Ctx:
-    rpc = {}
-    tools = {}
+import grana_kit  # noqa: E402
 
-    def register_tool(self, name, handler, **k):
-        self.tools[name] = handler
-
-    def register_skill(self, *a):
-        pass
-
-    def register_rpc(self, name, fn):
-        self.rpc[name] = fn
-
-
-P.register(Ctx())
-ok("nenhuma ferramenta confirma", not any("confirm" in n or "tap" in n for n in Ctx.tools) and len(Ctx.tools) == 7)
-ok("estado traz as regras", "Quem escolhe o desconto" in json.loads(Ctx.tools["taxi_status"]({}, task_id="x"))["rules"])
-ok("erro vira resposta", json.loads(Ctx.tools["taxi_request"]({"quote_id": "x", "discount": "20"}))["error"]["error"] == "quote_expired")
+HAVE = grana_kit.offline(P)
+ok("nenhuma ferramenta confirma", not any("confirm" in n or "tap" in n for n in HAVE.tools) and len(HAVE.tools) == 7)
+ok("estado traz as regras", "Quem escolhe o desconto" in json.loads(HAVE.tools["taxi_status"]({}, task_id="x"))["rules"])
+ok("erro vira resposta", json.loads(HAVE.tools["taxi_request"]({"quote_id": "x", "discount": 20}))["code"] == "quote_expired")
 ok("nenhum texto do cartão será cortado", not LONG, LONG[:2])
 ok("o token nunca foi para o log", FK.TOKEN not in json.dumps(LOG))
 

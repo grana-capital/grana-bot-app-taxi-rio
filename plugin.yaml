@@ -1,5 +1,5 @@
 name: app-taxi-rio
-version: 0.2.0
+version: 0.3.0
 description: "Peça o táxi da Prefeitura do Rio pelo chat, com desconto, e acompanhe até o fim."
 author: Grana Capital
 kind: standalone

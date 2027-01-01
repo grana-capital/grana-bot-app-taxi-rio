@@ -33,21 +33,9 @@ import load  # noqa: E402
 P = load.plugin()
 
 
-class Ctx:
-    rpc = {}
-    t = {}
+import grana_kit  # noqa: E402
 
-    def register_tool(self, name, handler, **k):
-        self.t[name] = handler
-
-    def register_skill(self, *a):
-        pass
-
-    def register_rpc(self, name, fn):
-        self.rpc[name] = fn
-
-
-P.register(Ctx())
+HAVE = grana_kit.offline(P)
 
 BOM, FALHAS = 0, []
 
@@ -86,7 +74,7 @@ class Maquina(BaseHTTPRequestHandler):
 
     def do_POST(self):
         d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        fn = Ctx.rpc.get(d["nome"]) if d["app"] == "taxi-rio" else None
+        fn = HAVE.services.get(d["nome"]) if d["app"] == "taxi-rio" else None
         b = json.dumps(fn(d["params"], session_id=None) if fn else {}).encode()
         self.send_response(200 if fn else 404)
         self.send_header("Content-Length", str(len(b)))
@@ -158,13 +146,13 @@ req(A + "conta_entrar", {"campos": {"code": FK.CODE}})
 ok("conectada", req(A + "conta", {})[1]["conectada"] is True)
 
 
-tool = lambda n, **a: json.loads(Ctx.t[n](a, task_id="x"))  # noqa: E731
+tool = lambda n, **a: json.loads(HAVE.tools[n](a, task_id="x"))  # noqa: E731
 
 print("2) cartão e toque")
 F.timeout_s = "20"
 q = tool("taxi_quote", pickup="Rua do Teste 10", dropoff="Galeão")
 ok("cota", len(q.get("options") or []) == 5, str(q)[:300])
-r = tool("taxi_request", quote_id=q["quote_id"], discount="20")
+r = tool("taxi_request", quote_id=q["quote_id"], discount=20)
 c = (cartoes() or [{}])[0]
 ok("cartão na conversa, sem id para o bot", r.get("preview") and c["id"] not in json.dumps(r) and [x[0] for x in c["linhas"]] == ["De", "Para", "Desembarque", "Desconto", "Pagamento"], str(c)[:400])
 ok("a nota não foi cortada", c["nota"].endswith("mesmo assim."), c["nota"])

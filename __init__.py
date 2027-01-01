@@ -3,15 +3,18 @@ No tool orders or cancels a taxi: only `grana.card` does, and it is called by th
 import json
 import logging
 import os
-from pathlib import Path
+from typing import Annotated
 
 import grana_kit
+from hermes_sdk import Plugin
+from pydantic import Field
+
 from .taxi_api import API, WSS, Api, TaxiError
 from .taxi_app import Taxi
 
 logger = logging.getLogger(__name__)
-HERE = Path(__file__).parent
-APP = grana_kit.app(__file__)
+plugin = Plugin()
+APP = grana_kit.app(__file__, plugin)
 DATA = APP.data
 TAXI = Taxi(DATA, Api(DATA, os.environ.get("TAXI_RIO_API", API), os.environ.get("TAXI_RIO_WSS", WSS)), say=APP.say,
             wake=grana_kit.keep_awake, log=lambda **k: logger.info("%s", json.dumps(k, ensure_ascii=False, default=str)))
@@ -78,46 +81,67 @@ RPC = {
     "grana.account_connect": _connect,
     "grana.account_disconnect": lambda p: TAXI.disconnect(),
 }
+for _name, _fn in RPC.items():
+    APP.service(_name)(lambda _fn=_fn, **p: _fn(p))
+APP.on_start(TAXI.resume)      # an order or a ride was under way when the engine restarted or reloaded the plugin
 
 
 # -- the bot's tools ---------------------------------------------------------------------------------
-def _status(a):
-    rules = (HERE / "skills" / "taxi-rio" / "SKILL.md").read_text("utf-8").split("---", 2)[-1].strip()
-    return {**TAXI.state(), "saved_places": {k: v["name"] for k, v in TAXI.places.read().items()}, "ride": _safe(_ride), "rules": rules}
+@plugin.tool(toolset="taxi-rio", emoji="🔌")
+@APP.answers(rules=True)
+def taxi_status() -> dict:
+    """Se a conta do TAXI.RIO está conectada, os tetos, os lugares salvos e a corrida atual. Chame primeiro. Traz as regras do app: siga-as. A conta se conecta em Apps → TAXI.RIO, não em Conexões."""
+    return {**TAXI.state(), "saved_places": {k: v["name"] for k, v in TAXI.places.read().items()}, "ride": _safe(_ride)}
 
 
-def _params(required=(), **props):
-    return {"type": "object", "properties": {k: {"type": "string", "description": v} for k, v in props.items()},
-            **({"required": list(required)} if required else {})}
+@plugin.tool(toolset="taxi-rio", emoji="🚕")
+@APP.answers
+def taxi_quote(
+        pickup: Annotated[str, Field(description="de onde sai: endereço completo, lugar salvo ou lat,lng", min_length=1)],
+        dropoff: Annotated[str, Field(description="para onde vai: o mesmo", min_length=1)],
+        payment: Annotated[str | None, Field(description="pix, dinheiro, credito ou debito; só se a pessoa escolheu")] = None,
+        pickup_point: Annotated[str | None, Field(description="ponto de embarque que a pessoa escolheu")] = None,
+) -> dict:
+    """Cotar um táxi do TAXI.RIO: tarifa normal e descontos, com estimativa e táxis perto. Não chama táxi."""
+    return TAXI.quote(pickup, dropoff, payment or "", pickup_point or "")
 
 
-_TOOLS = [
-    ("taxi_status", "Se a conta do TAXI.RIO está conectada, os tetos, os lugares salvos e a corrida atual. Chame primeiro. Traz as "
-     "regras do app: siga-as. A conta se conecta em Apps → TAXI.RIO, não em Conexões.", _params(), _status, "🔌"),
-    ("taxi_quote", "Cotar um táxi do TAXI.RIO: tarifa normal e descontos, com estimativa e táxis perto. Não chama táxi.",
-     _params(("pickup", "dropoff"), pickup="de onde sai: endereço completo, lugar salvo ou lat,lng", dropoff="para onde vai: o mesmo",
-             payment="pix, dinheiro, credito ou debito; só se a pessoa escolheu", pickup_point="ponto de embarque que a pessoa escolheu"),
-     lambda a: TAXI.quote(a.get("pickup", ""), a.get("dropoff", ""), a.get("payment") or "", a.get("pickup_point") or ""), "🚕"),
-    ("taxi_request", "Mandar o cartão do táxi com o botão Chamar o táxi. Não chama táxi sozinho: ele só sai com o toque da pessoa.",
-     _params(("quote_id", "discount"), quote_id="o que taxi_quote devolveu", discount="0, 10, 20, 30 ou 40, escolhido pela pessoa"),
-     lambda a: TAXI.request(a.get("quote_id", ""), a.get("discount", "")), "🎫"),
-    ("taxi_cancel", "Mandar o cartão de cancelamento do táxi atual. Só quando a pessoa pedir. Não cancela sozinho: quem cancela é o toque dela.",
-     _params(), lambda a: TAXI.cancel(), "🛑"),
-    ("taxi_ride", "Ler a corrida atual do TAXI.RIO: taxista, carro, placa, telefone e previsão.", _params(), lambda a: _ride(), "📍"),
-    ("taxi_history", "Últimas corridas no TAXI.RIO, com o valor pago.", _params(), lambda a: {"rides": TAXI.history()}, "💸"),
-    ("taxi_save_place", "Salvar um lugar que a pessoa pediu para guardar, como casa ou trabalho. Com address vazio, apaga.",
-     _params(("name",), name="ex.: casa", address="endereço completo ou lat,lng"),
-     lambda a: TAXI.save_place(a.get("name", ""), a.get("address") or ""), "📌"),
-]
+@plugin.tool(toolset="taxi-rio", emoji="🎫")
+@APP.answers
+def taxi_request(
+        quote_id: Annotated[str, Field(description="o que taxi_quote devolveu", min_length=1)],
+        discount: Annotated[int, Field(description="0, 10, 20, 30 ou 40, escolhido pela pessoa")],
+) -> dict:
+    """Mandar o cartão do táxi com o botão Chamar o táxi. Não chama táxi sozinho: ele só sai com o toque da pessoa."""
+    return TAXI.request(quote_id, discount)
 
 
-def register(ctx):
-    for name, fn in RPC.items():
-        ctx.register_rpc(name, lambda p, _fn=fn, **kw: _fn(p))
-    ctx.register_skill("taxi-rio", HERE / "skills" / "taxi-rio" / "SKILL.md",
-                       "Use quando o usuário fala de táxi, TAXI.RIO, taxista ou desconto no táxi no Rio.")
-    for name, desc, params, fn, emoji in _TOOLS:
-        ctx.register_tool(name=name, toolset="taxi-rio", schema={"name": name, "description": desc, "parameters": params},
-                          handler=lambda args, _fn=fn, **kw: json.dumps(_safe(lambda: _fn(args or {})), ensure_ascii=False), emoji=emoji)
-    if grana_kit.in_gateway():   # other processes load plugins too, and exit soon
-        TAXI.resume()      # an order or a ride was under way when the engine restarted or reloaded the plugin
+@plugin.tool(toolset="taxi-rio", emoji="🛑")
+@APP.answers
+def taxi_cancel() -> dict:
+    """Mandar o cartão de cancelamento do táxi atual. Só quando a pessoa pedir. Não cancela sozinho: quem cancela é o toque dela."""
+    return TAXI.cancel()
+
+
+@plugin.tool(toolset="taxi-rio", emoji="📍")
+@APP.answers
+def taxi_ride() -> dict:
+    """Ler a corrida atual do TAXI.RIO: taxista, carro, placa, telefone e previsão."""
+    return _ride()
+
+
+@plugin.tool(toolset="taxi-rio", emoji="💸")
+@APP.answers
+def taxi_history() -> dict:
+    """Últimas corridas no TAXI.RIO, com o valor pago."""
+    return {"rides": TAXI.history()}
+
+
+@plugin.tool(toolset="taxi-rio", emoji="📌")
+@APP.answers
+def taxi_save_place(
+        name: Annotated[str, Field(description="ex.: casa", min_length=1)],
+        address: Annotated[str | None, Field(description="endereço completo ou lat,lng")] = None,
+) -> dict:
+    """Salvar um lugar que a pessoa pediu para guardar, como casa ou trabalho. Com address vazio, apaga."""
+    return TAXI.save_place(name, address or "")

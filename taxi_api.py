@@ -18,6 +18,8 @@ from pathlib import Path
 
 from grana_kit import Store, write_private
 
+import grana_kit
+
 API = "https://api-passenger.app.taxi.rio"
 WSS = "wss://wss-passenger.app.taxi.rio"
 VERSION = "4.1.23"
@@ -25,12 +27,11 @@ NONE, FINDING, WAITING, IN_RACE, FINISHED = 99, 110, 111, 112, (113, 114)
 LOGIN_TTL, RESEND_S, TRIES = 600, 30, 5
 
 
-class TaxiError(Exception):
+class TaxiError(grana_kit.AppError):
     """code for the log and the bot; message for the person; extra for the bot."""
 
     def __init__(self, code: str, message: str, **extra):
-        super().__init__(code)
-        self.code, self.message, self.extra = code, message, extra
+        super().__init__(code, message, **extra)
 
     def view(self) -> dict:
         return {"error": self.code, "message": self.message, **self.extra}

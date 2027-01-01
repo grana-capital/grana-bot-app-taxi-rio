@@ -1,6 +1,6 @@
 ---
 name: taxi-rio
-description: Cotar, pedir, acompanhar e cancelar táxi do TAXI.RIO, da Prefeitura do Rio, na conta da própria pessoa.
+description: Use quando o usuário fala de táxi, TAXI.RIO, taxista ou desconto no táxi no Rio.
 ---
 
 # TAXI.RIO
